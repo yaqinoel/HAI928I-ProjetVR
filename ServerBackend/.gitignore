@@ -1,0 +1,20 @@
+# Local configuration and credentials
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+
+# Python environment and caches
+.venv/
+__pycache__/
+*.py[cod]
+.pytest_cache/
+
+# Runtime data, databases, and scene assets
+/data/
+*.sqlite*
+*.db
+*.db-*
+*.spz
+*.ply
