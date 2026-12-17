@@ -70,6 +70,10 @@ xcuserdata/
 *.xcuserstate
 DerivedData/
 
+# server key files
+/MobileApp/Assets/StreamingAssets/LocalUploadConfig.json
+/MobileApp/Assets/StreamingAssets/LocalUploadConfig.json.meta
+
 # Operating-system metadata
 .DS_Store
 ._*

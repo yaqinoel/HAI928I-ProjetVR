@@ -2071,7 +2071,6 @@ MonoBehaviour:
   deleteMessage: {fileID: 734307010}
   confirmDelete: {fileID: 369763897}
   cancelDelete: {fileID: 258870409}
-  uploadEndpoint: 
 --- !u!1 &2086573823
 GameObject:
   m_ObjectHideFlags: 0

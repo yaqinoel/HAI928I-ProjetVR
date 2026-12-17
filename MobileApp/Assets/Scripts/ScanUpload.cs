@@ -16,7 +16,7 @@ internal sealed class ScanUploadReceipt
 internal static class ScanUpload
 {
     public static async Task<string> SendAsync(
-        Uri endpoint, string scanId, IReadOnlyList<string> photos,
+        Uri endpoint, String apiKey, string scanId, IReadOnlyList<string> photos,
         Action<string> reportProgress, CancellationToken cancellationToken)
     {
         if (photos.Count == 0)
@@ -37,6 +37,7 @@ internal static class ScanUpload
             request.SetRequestHeader("Content-Type", "application/zip");
             request.SetRequestHeader("X-Scan-Id", scanId);
             request.SetRequestHeader("Idempotency-Key", scanId);
+            request.SetRequestHeader("Authorization",  $"Bearer {apiKey}");
             request.useHttpContinue = false;
 
             var operation = request.SendWebRequest();

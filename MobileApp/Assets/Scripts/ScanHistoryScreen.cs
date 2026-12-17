@@ -5,6 +5,9 @@ using TMPro;
 using UnityEngine;
 using UnityEngine.SceneManagement;
 using UnityEngine.UI;
+using System.Threading;
+using System.Threading.Tasks;
+using UnityEngine.Networking;
 
 public sealed class ScanHistory : MonoBehaviour
 {
@@ -18,13 +21,59 @@ public sealed class ScanHistory : MonoBehaviour
     [SerializeField] private Button cancelDelete;
 
     [Tooltip("The HTTPS upload URL. POST an application/zip body with X-Scan-Id and return JSON with a jobId.")]
-    [SerializeField] private string uploadEndpoint; // server URL
+
+    [Serializable]
+    private sealed class LocalUploadConfig
+    {
+        public string uploadEndpoint;
+        public string apiKey;
+    }
 
     private ScanStorage storage;
     private Coroutine coverLoading;
     private ScanSummary pendingDelete;  // the record that we want to delete
     private ScanHistoryCard pendingDeleteCard;  // the card we want to delete
     private string activeUpload;
+
+    private static async Task<(Uri Endpoint, string ApiKey)> ReadLocalUploadConfigAsync(CancellationToken cancellationToken)
+    {
+        const string fileName = "LocalUploadConfig.json";
+        string directory = Application.streamingAssetsPath;
+
+        string url = Application.platform == RuntimePlatform.Android
+            ? $"{directory}/{fileName}"
+            : new Uri(Path.Combine(directory, fileName)).AbsoluteUri;
+
+        using var request = UnityWebRequest.Get(url);
+        var operation = request.SendWebRequest();
+
+        while (!operation.isDone)
+        {
+            await Awaitable.NextFrameAsync(cancellationToken);
+        }
+
+        cancellationToken.ThrowIfCancellationRequested();
+
+        if (request.result != UnityWebRequest.Result.Success)
+        {
+            throw new IOException($"Could not read {fileName}.");
+        }
+
+        var config = JsonUtility.FromJson<LocalUploadConfig>(request.downloadHandler.text);
+
+        if (!Uri.TryCreate(config?.uploadEndpoint?.Trim(), UriKind.Absolute, out var endpoint)
+            || (endpoint.Scheme != Uri.UriSchemeHttps && endpoint.Scheme != Uri.UriSchemeHttp))
+        {
+            throw new InvalidDataException($"{fileName} must contain a valid uploadEndpoint.");
+        }
+
+        if (string.IsNullOrWhiteSpace(config.apiKey))
+        {
+            throw new InvalidDataException($"{fileName} is missing apiKey.");
+        }
+
+        return (endpoint, config.apiKey.Trim());
+    }
 
     // bind all scan records data
     private void Awake()
@@ -188,21 +237,20 @@ public sealed class ScanHistory : MonoBehaviour
             return;
         }
 
-        if (!Uri.TryCreate(uploadEndpoint?.Trim(), UriKind.Absolute, out var endpoint)
-            || (endpoint.Scheme != Uri.UriSchemeHttps && endpoint.Scheme != Uri.UriSchemeHttp))
-        {
-            card.SetStatus("Upload server is not configured.");
-            return;
-        }
-
         var cancellationToken = destroyCancellationToken;
         activeUpload = scan.Id;
         card.SetActions(false, false);
         bool submitted = false;
+
         try
         {
+            var (endpoint, apiKey) = await ReadLocalUploadConfigAsync(cancellationToken);
+
             string receipt = await ScanUpload.SendAsync(
-                endpoint, scan.Id, storage.GetPhotos(scan.Id), card.SetStatus, cancellationToken);
+                endpoint, apiKey, scan.Id, storage.GetPhotos(scan.Id),
+                card.SetStatus, cancellationToken
+            );
+            
             cancellationToken.ThrowIfCancellationRequested();
             submitted = true;
             storage.SaveUploadReceipt(scan.Id, receipt);
@@ -213,7 +261,7 @@ public sealed class ScanHistory : MonoBehaviour
             return;
         }
         catch (Exception error) when (
-            error is IOException || error is UnauthorizedAccessException
+            error is IOException || error is InvalidDataException || error is UnauthorizedAccessException
                 || error is InvalidOperationException || error is ArgumentException)
         {
             if (!cancellationToken.IsCancellationRequested)
@@ -245,4 +293,5 @@ public sealed class ScanHistory : MonoBehaviour
             StopCoroutine(coverLoading);
         }
     }
+
 }
